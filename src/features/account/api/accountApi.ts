@@ -1,5 +1,5 @@
 import { api, type UploadOptions } from '@/services/api';
-import type { Session, User } from '@/types/models';
+import type { Session, TwoFactorSetup, User } from '@/types/models';
 
 import type { ChangePasswordValues, ProfileValues } from '../schemas';
 
@@ -15,6 +15,11 @@ export const accountApi = {
   },
   removeAvatar: () => api.delete<User>('/users/me/avatar'),
   changePassword: (values: ChangePasswordValues) => api.post<null>('/users/me/password', values),
+  /** A new authenticator secret, pending until confirmed with a code. */
+  setupTwoFactor: () => api.post<TwoFactorSetup>('/users/me/2fa/setup'),
+  enableTwoFactor: (code: string) => api.post<User>('/users/me/2fa/verify', { code }),
+  disableTwoFactor: (password: string, code: string) =>
+    api.post<User>('/users/me/2fa/disable', { password, code }),
   // A small, bounded collection: the API returns every active session at once.
   listSessions: (signal?: AbortSignal) => api.get<Session[]>('/users/me/sessions', { signal }),
   revokeSession: (sessionId: string) =>

@@ -23,6 +23,15 @@ export const loginSchema = z.object({
 });
 export type LoginValues = z.infer<typeof loginSchema>;
 
+/** A six-digit code from an authenticator app (spaces typed or pasted are ignored). */
+export const twoFactorCodeField = z
+  .string()
+  .transform((value) => value.replace(/\s+/g, ''))
+  .pipe(z.string().regex(/^[0-9]{6}$/, 'Enter the 6-digit code from your authenticator app'));
+
+export const twoFactorCodeSchema = z.object({ code: twoFactorCodeField });
+export type TwoFactorCodeValues = z.input<typeof twoFactorCodeSchema>;
+
 export const registerSchema = z
   .object({
     full_name: z

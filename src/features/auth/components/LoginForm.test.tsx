@@ -110,4 +110,118 @@ describe('LoginForm', () => {
     expect(body).toEqual({ email: 'ada@example.com', password: 'secret-password' });
     expect(await screen.findByText('Welcome back, Ada Lovelace')).toBeInTheDocument();
   });
+
+  it('shows the lock message when the account is locked (423)', async () => {
+    server.use(
+      http.post(apiPath('/auth/login'), () =>
+        fail(423, 'AUTH_ACCOUNT_LOCKED', 'Too many failed sign-ins. Try again in 15 minutes.', {
+          details: { retry_after: 900 },
+        }),
+      ),
+    );
+    renderWithProviders(<LoginForm />);
+
+    await fillAndSubmit('ada@example.com', 'secret-password');
+
+    expect(
+      await screen.findByText('Too many failed sign-ins. Try again in 15 minutes.'),
+    ).toBeInTheDocument();
+    expect(tokenStore.get()).toBeNull();
+  });
+});
+
+const CHALLENGE = {
+  requires_two_factor: true,
+  challenge_token: 'challenge-token-abcdefghijklmnop',
+  expires_in: 300,
+};
+
+describe('LoginForm with two-factor sign-in', () => {
+  async function reachCodeStep() {
+    server.use(http.post(apiPath('/auth/login'), () => ok(CHALLENGE)));
+    renderWithProviders(<LoginForm />);
+    await fillAndSubmit('ada@example.com', 'secret-password');
+    return screen.findByLabelText('Authentication code');
+  }
+
+  it('asks for the code after the password and signs in with it', async () => {
+    let body: unknown;
+    server.use(
+      http.post(apiPath('/auth/2fa/validate'), async ({ request }) => {
+        body = await request.json();
+        return ok(testAuth);
+      }),
+    );
+    const field = await reachCodeStep();
+    // The password step started no session.
+    expect(tokenStore.get()).toBeNull();
+    expect(field).toHaveFocus();
+
+    const user = userEvent.setup();
+    await user.type(field, '123 456');
+    await user.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+
+    await waitFor(() => expect(tokenStore.get()).toBe('access-token-1'));
+    expect(body).toEqual({ challenge_token: CHALLENGE.challenge_token, code: '123456' });
+    expect(await screen.findByText('Welcome back, Ada Lovelace')).toBeInTheDocument();
+  });
+
+  it('refuses a code that is not six digits without calling the API', async () => {
+    const validate = vi.fn(() => ok(testAuth));
+    server.use(http.post(apiPath('/auth/2fa/validate'), validate));
+    const field = await reachCodeStep();
+    const user = userEvent.setup();
+    await user.type(field, '12ab');
+    await user.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+    expect(
+      await screen.findByText('Enter the 6-digit code from your authenticator app'),
+    ).toBeInTheDocument();
+    expect(validate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the code step after a wrong code and says how many tries are left', async () => {
+    server.use(
+      http.post(apiPath('/auth/2fa/validate'), () =>
+        fail(401, 'AUTH_MFA_CODE_INVALID', 'The code is incorrect.', {
+          details: { attempts_left: 3 },
+        }),
+      ),
+    );
+    const field = await reachCodeStep();
+    const user = userEvent.setup();
+    await user.type(field, '111111');
+    await user.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+
+    expect(await screen.findByText('The code is incorrect. 3 tries left.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Authentication code')).toHaveValue('');
+    expect(tokenStore.get()).toBeNull();
+  });
+
+  it('goes back to the password step when the challenge is over', async () => {
+    server.use(
+      http.post(apiPath('/auth/2fa/validate'), () =>
+        fail(
+          401,
+          'AUTH_MFA_CHALLENGE_INVALID',
+          'This sign-in has expired. Enter your email and password again.',
+        ),
+      ),
+    );
+    const field = await reachCodeStep();
+    const user = userEvent.setup();
+    await user.type(field, '222222');
+    await user.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+
+    expect(
+      await screen.findByText('This sign-in has expired. Enter your email and password again.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Authentication code')).not.toBeInTheDocument();
+  });
+
+  it('lets the person start again with another account', async () => {
+    await reachCodeStep();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Use a different account' }));
+    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+  });
 });

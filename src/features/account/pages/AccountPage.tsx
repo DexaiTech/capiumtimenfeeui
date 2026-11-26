@@ -12,6 +12,7 @@ import { LogoutEverywhere } from '../components/LogoutEverywhere';
 import { ProfilePicture } from '../components/ProfilePicture';
 import { ProfileForm } from '../components/ProfileForm';
 import { SessionsList } from '../components/SessionsList';
+import { TwoFactorSettings } from '../components/TwoFactorSettings';
 
 function ProfileSection() {
   const profile = useProfile();
@@ -66,14 +67,29 @@ function ProfileSection() {
   );
 }
 
-/** `/:orgSlug/account`: profile, password and signed-in devices of the current user. */
+function TwoFactorSection() {
+  const profile = useProfile();
+  if (!profile.data) return null;
+  return (
+    <SectionCard
+      id="two-factor"
+      title="Two-factor sign-in"
+      description="A code from your phone after your password: a stolen password alone is not enough."
+      className="xl:col-span-2"
+    >
+      <TwoFactorSettings user={profile.data} />
+    </SectionCard>
+  );
+}
+
+/** `/:orgSlug/account`: profile, password, two-factor sign-in and signed-in devices. */
 export default function AccountPage() {
   useDocumentTitle('My account');
   return (
     <div className="grid w-full items-start gap-5 xl:grid-cols-2">
       <PageHeader
         title="My account"
-        description="Your profile, password and signed-in devices."
+        description="Your profile, password, two-factor sign-in and signed-in devices."
         className="mb-0 xl:col-span-2"
       />
       <ProfileSection />
@@ -84,6 +100,7 @@ export default function AccountPage() {
       >
         <ChangePasswordForm />
       </SectionCard>
+      <TwoFactorSection />
       <SectionCard
         id="sessions"
         title="Signed-in devices"

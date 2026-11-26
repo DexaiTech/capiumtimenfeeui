@@ -12,4 +12,5 @@ export { PasswordStrength } from './components/PasswordStrength';
 export { RegisterForm } from './components/RegisterForm';
 export { ResendVerificationButton } from './components/ResendVerificationButton';
 export { ResetPasswordForm } from './components/ResetPasswordForm';
-export { newPasswordField } from './schemas';
+export { newPasswordField, twoFactorCodeField, twoFactorCodeSchema } from './schemas';
+export type { TwoFactorCodeValues } from './schemas';

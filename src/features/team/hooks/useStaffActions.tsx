@@ -6,7 +6,13 @@ import { useAuth } from '@/features/auth';
 import { useOrg } from '@/features/organizations';
 import { useRoles } from '@/features/settings';
 
-import { useReactivateStaff, useResetPassword, useUnlinkLogin } from '../api';
+import {
+  useReactivateStaff,
+  useResetPassword,
+  useResetTwoFactor,
+  useUnlinkLogin,
+  useUnlockLogin,
+} from '../api';
 import { ChangeRoleDialog } from '../components/staff/ChangeRoleDialog';
 import { DeactivateStaffDialog } from '../components/staff/DeactivateStaffDialog';
 import { DeleteStaffDialog } from '../components/staff/DeleteStaffDialog';
@@ -18,7 +24,16 @@ import type { StaffMember } from '../types';
 import { describeFailure, dialogError } from '../utils/errors';
 
 type DialogType =
-  'edit' | 'role' | 'deactivate' | 'invite' | 'link' | 'unlink' | 'reset' | 'delete';
+  | 'edit'
+  | 'role'
+  | 'deactivate'
+  | 'invite'
+  | 'link'
+  | 'unlink'
+  | 'reset'
+  | 'unlock'
+  | 'reset2fa'
+  | 'delete';
 interface DialogState {
   type: DialogType;
   staff: StaffMember;
@@ -46,6 +61,8 @@ export const STAFF_ACTION_SLOTS: ReadonlyArray<string | ReadonlyArray<string>> =
   'role',
   ['invite', 'reset'],
   ['link', 'unlink'],
+  'unlock',
+  'reset2fa',
   'reactivate',
   'deactivate',
   'delete',
@@ -86,6 +103,8 @@ export function useStaffActions({
   const reactivate = useReactivateStaff();
   const unlink = useUnlinkLogin();
   const reset = useResetPassword();
+  const unlock = useUnlockLogin();
+  const resetTwoFactor = useResetTwoFactor();
 
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [refusal, setRefusal] = useState<{ message: string; requestId?: string } | null>(null);
@@ -109,6 +128,34 @@ export function useStaffActions({
     unlink.mutate(member.id, {
       onSuccess: () => {
         toast({ tone: 'success', title: `${member.full_name} can no longer sign in` });
+        close();
+      },
+      onError: (error) => setRefusal(dialogError(error)),
+    });
+  };
+
+  const confirmUnlock = () => {
+    if (dialog?.type !== 'unlock') return;
+    const member = dialog.staff;
+    unlock.mutate(member.id, {
+      onSuccess: () => {
+        toast({ tone: 'success', title: `${member.full_name} can sign in again` });
+        close();
+      },
+      onError: (error) => setRefusal(dialogError(error)),
+    });
+  };
+
+  const confirmResetTwoFactor = () => {
+    if (dialog?.type !== 'reset2fa') return;
+    const member = dialog.staff;
+    resetTwoFactor.mutate(member.id, {
+      onSuccess: () => {
+        toast({
+          tone: 'success',
+          title: `Two-factor sign-in reset for ${member.full_name}`,
+          description: 'They were signed out and sign in with their password alone.',
+        });
         close();
       },
       onError: (error) => setRefusal(dialogError(error)),
@@ -178,6 +225,13 @@ export function useStaffActions({
     if (canUpdate && member.login_status === 'active' && active && !isSelf && !ownerLocked) {
       add('reset', 'Reset password', 'reset');
     }
+    // Account security (the OneLogin rules): a locked login, a lost authenticator phone.
+    if (canRemove && member.has_login && member.locked_until && !isSelf && !ownerLocked) {
+      add('unlock', 'Unlock login', 'unlock');
+    }
+    if (canRemove && member.has_login && member.two_factor_enabled && !isSelf && !ownerLocked) {
+      add('reset2fa', 'Reset two-factor sign-in', 'reset2fa');
+    }
     if (canUpdate && !active && !isSelf && !ownerLocked) {
       items.push({ id: 'reactivate', label: 'Reactivate', onSelect: () => doReactivate(member) });
     }
@@ -244,6 +298,36 @@ export function useStaffActions({
           <strong className="font-medium text-text">{dialog?.staff.full_name}</strong> keeps their
           record and history but can no longer sign in. Their sessions end and everyone they approve
           loses their approver.
+        </p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={dialog?.type === 'unlock'}
+        onClose={close}
+        onConfirm={confirmUnlock}
+        title="Unlock login?"
+        confirmLabel="Unlock login"
+        tone="default"
+        loading={unlock.isPending}
+        error={refusal}
+      >
+        <p>
+          <strong className="font-medium text-text">{dialog?.staff.full_name}</strong> was locked
+          out after too many failed sign-ins. Unlocking lets them try again straight away.
+        </p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={dialog?.type === 'reset2fa'}
+        onClose={close}
+        onConfirm={confirmResetTwoFactor}
+        title="Reset two-factor sign-in?"
+        confirmLabel="Reset two-factor"
+        loading={resetTwoFactor.isPending}
+        error={refusal}
+      >
+        <p>
+          <strong className="font-medium text-text">{dialog?.staff.full_name}</strong> will be
+          signed out everywhere and sign in with their password alone until they set up two-factor
+          sign-in again. Use it when their phone is lost or replaced.
         </p>
       </ConfirmDialog>
       <ConfirmDialog

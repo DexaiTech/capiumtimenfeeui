@@ -38,6 +38,32 @@ export function useRemoveAvatar() {
   return useUserMutation(() => accountApi.removeAvatar());
 }
 
+export function useSetupTwoFactor() {
+  return useMutation({ mutationFn: () => accountApi.setupTwoFactor() });
+}
+
+/** Turning two-factor on or off signs out the other devices: their list is fetched again. */
+function useTwoFactorChange<TVariables>(mutationFn: (variables: TVariables) => Promise<User>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: async (user) => {
+      queryClient.setQueryData(queryKeys.me(), user);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.sessions() });
+    },
+  });
+}
+
+export function useEnableTwoFactor() {
+  return useTwoFactorChange((code: string) => accountApi.enableTwoFactor(code));
+}
+
+export function useDisableTwoFactor() {
+  return useTwoFactorChange(({ password, code }: { password: string; code: string }) =>
+    accountApi.disableTwoFactor(password, code),
+  );
+}
+
 export function useChangePassword() {
   const queryClient = useQueryClient();
   return useMutation({

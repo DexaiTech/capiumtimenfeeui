@@ -1,21 +1,25 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { LogIn, Mail } from 'lucide-react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 
 import { FormAlert, PasswordField, useSubmitError } from '@/components/forms';
 import { Button, Input, useToast } from '@/components/ui';
 import { routes } from '@/constants/routes';
+import { isTwoFactorChallenge } from '@/types/models';
 
 import { useLogin } from '../api/hooks';
 import { loginSchema, type LoginValues } from '../schemas';
 import { ResendVerificationButton } from './ResendVerificationButton';
+import { TwoFactorStep } from './TwoFactorStep';
 
 const FIELDS = ['email', 'password'] as const;
 
 /**
  * Email and password sign-in. On success the session event moves the user on;
- * this form only reports failures and keeps what was typed.
+ * this form only reports failures and keeps what was typed. For an account with two-factor
+ * sign-in the password step is followed by the code step (`TwoFactorStep`).
  */
 export interface LoginFormProps {
   /** Pre-fills the address, for example the invited one when coming from an invitation. */
@@ -27,6 +31,8 @@ export interface LoginFormProps {
 export function LoginForm({ defaultEmail = '', showForgotPassword = true }: LoginFormProps = {}) {
   const login = useLogin();
   const { toast } = useToast();
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -46,12 +52,30 @@ export function LoginForm({ defaultEmail = '', showForgotPassword = true }: Logi
 
   const onSubmit = handleSubmit((values) => {
     clearSubmitError();
+    setNotice(null);
     login.mutate(values, {
-      onSuccess: (auth) =>
-        toast({ tone: 'success', title: `Welcome back, ${auth.user.full_name}` }),
+      onSuccess: (result) => {
+        if (isTwoFactorChallenge(result)) {
+          setChallengeToken(result.challenge_token);
+          return;
+        }
+        toast({ tone: 'success', title: `Welcome back, ${result.user.full_name}` });
+      },
       onError: handleSubmitError,
     });
   });
+
+  if (challengeToken) {
+    return (
+      <TwoFactorStep
+        challengeToken={challengeToken}
+        onRestart={(message) => {
+          setChallengeToken(null);
+          setNotice(message ?? null);
+        }}
+      />
+    );
+  }
 
   return (
     <form noValidate onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-4">
@@ -83,6 +107,7 @@ export function LoginForm({ defaultEmail = '', showForgotPassword = true }: Logi
         }
         {...register('password')}
       />
+      {notice && !submitError ? <FormAlert message={notice} /> : null}
       {submitError ? (
         <FormAlert
           message={submitError.message}

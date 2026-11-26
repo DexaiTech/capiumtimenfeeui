@@ -53,6 +53,10 @@ export interface StaffMember {
   login_email: string | null;
   login_status: LoginStatus;
   invited_at: IsoDateTime | null;
+  /** They sign in with an authenticator code as well. */
+  two_factor_enabled?: boolean;
+  /** Set while too many failed sign-ins lock their login: until when. */
+  locked_until?: IsoDateTime | null;
   status: StaffStatus;
   /** Active and not past the leaving date: time can be recorded for them. */
   is_selectable: boolean;

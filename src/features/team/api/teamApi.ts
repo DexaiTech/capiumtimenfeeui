@@ -103,6 +103,12 @@ export const teamApi = {
     api.post<StaffLinked>(`${org(organizationId)}/staff/${seg(staffId)}/link-login`, body),
   unlinkLogin: (organizationId: string, staffId: string) =>
     api.post<StaffDetail>(`${org(organizationId)}/staff/${seg(staffId)}/unlink-login`),
+  /** Ends a lockout after too many failed sign-ins. */
+  unlockLogin: (organizationId: string, staffId: string) =>
+    api.post<StaffDetail>(`${org(organizationId)}/staff/${seg(staffId)}/unlock-login`),
+  /** Turns a person's two-factor sign-in off (a lost phone) and signs them out. */
+  resetTwoFactor: (organizationId: string, staffId: string) =>
+    api.post<StaffDetail>(`${org(organizationId)}/staff/${seg(staffId)}/reset-two-factor`),
   /** V1 member endpoints: the role and the password of a person with a login. */
   changeRole: (organizationId: string, staffId: string, body: MemberRoleChange) =>
     api.patch<unknown>(`${org(organizationId)}/members/${seg(staffId)}`, body),

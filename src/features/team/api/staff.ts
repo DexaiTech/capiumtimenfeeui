@@ -232,6 +232,24 @@ export function useUnlinkLogin() {
   });
 }
 
+export function useUnlockLogin() {
+  const { organization } = useOrg();
+  const invalidate = useTeamInvalidation();
+  return useMutation({
+    mutationFn: (staffId: string) => teamApi.unlockLogin(organization.id, staffId),
+    onSettled: invalidate.staff,
+  });
+}
+
+export function useResetTwoFactor() {
+  const { organization } = useOrg();
+  const invalidate = useTeamInvalidation();
+  return useMutation({
+    mutationFn: (staffId: string) => teamApi.resetTwoFactor(organization.id, staffId),
+    onSettled: invalidate.staff,
+  });
+}
+
 /** The role of a person with a login (V1 `PATCH /members/{id}`). */
 export function useChangeRole() {
   const { organization } = useOrg();
